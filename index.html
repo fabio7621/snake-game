@@ -1,0 +1,1296 @@
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no"
+    />
+    <title>SNAKE EX</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap");
+
+      :root {
+        --bg: #07090f;
+        --surface: #0d1117;
+        --surface2: #161b22;
+        --border: #21262d;
+        --accent: #39d353;
+        --accent2: #58a6ff;
+        --accent3: #f78166;
+        --accent4: #d2a8ff;
+        --yellow: #e3b341;
+        --dim: #484f58;
+        --text: #c9d1d9;
+        --text-dim: #6e7681;
+        --glow: rgba(57, 211, 83, 0.15);
+        --font: "Press Start 2P", monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        overflow: hidden;
+        touch-action: none;
+      }
+
+      /* scanlines */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 3px,
+          rgba(0, 0, 0, 0.08) 3px,
+          rgba(0, 0, 0, 0.08) 4px
+        );
+        pointer-events: none;
+        z-index: 999;
+      }
+
+      /* ── LAYOUT ── */
+      #app {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100dvh;
+        gap: 8px;
+        padding: 8px;
+      }
+
+      /* ── HEADER ── */
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        max-width: 440px;
+        padding: 6px 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      .game-title {
+        font-size: clamp(8px, 3vw, 12px);
+        color: var(--accent);
+        text-shadow:
+          0 0 12px var(--accent),
+          0 0 30px rgba(57, 211, 83, 0.3);
+        letter-spacing: 3px;
+        animation: glow-pulse 3s ease-in-out infinite;
+      }
+      @keyframes glow-pulse {
+        0%,
+        100% {
+          text-shadow: 0 0 8px var(--accent);
+        }
+        50% {
+          text-shadow:
+            0 0 20px var(--accent),
+            0 0 40px rgba(57, 211, 83, 0.4);
+        }
+      }
+
+      .mode-badge {
+        font-size: clamp(5px, 2vw, 7px);
+        padding: 3px 7px;
+        border-radius: 3px;
+        letter-spacing: 1px;
+        border: 1px solid;
+      }
+      .mode-badge.classic {
+        color: var(--accent);
+        border-color: var(--accent);
+        background: rgba(57, 211, 83, 0.08);
+      }
+      .mode-badge.wall {
+        color: var(--accent3);
+        border-color: var(--accent3);
+        background: rgba(247, 129, 102, 0.08);
+      }
+      .mode-badge.portal {
+        color: var(--accent2);
+        border-color: var(--accent2);
+        background: rgba(88, 166, 255, 0.08);
+      }
+
+      /* ── SCOREBAR ── */
+      .scorebar {
+        display: flex;
+        gap: 8px;
+        width: 100%;
+        max-width: 440px;
+      }
+      .score-box {
+        flex: 1;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        position: relative;
+        overflow: hidden;
+      }
+      .score-box::before {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--accent),
+          transparent
+        );
+        opacity: 0.3;
+      }
+      .score-label {
+        font-size: clamp(4px, 1.5vw, 6px);
+        color: var(--text-dim);
+        letter-spacing: 1px;
+      }
+      .score-val {
+        font-size: clamp(9px, 3.5vw, 14px);
+        color: var(--yellow);
+      }
+      .score-val.green {
+        color: var(--accent);
+      }
+      .score-val.blue {
+        color: var(--accent2);
+      }
+
+      /* ── CANVAS WRAP ── */
+      .canvas-wrap {
+        position: relative;
+        border: 2px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--bg);
+        box-shadow:
+          0 0 0 1px rgba(57, 211, 83, 0.05),
+          0 0 30px rgba(0, 0, 0, 0.5),
+          inset 0 0 60px rgba(0, 0, 0, 0.6);
+      }
+      #canvas {
+        display: block;
+      }
+
+      /* corner decorations */
+      .canvas-wrap::before,
+      .canvas-wrap::after {
+        content: "";
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        border-color: var(--accent);
+        border-style: solid;
+        opacity: 0.4;
+        z-index: 2;
+      }
+      .canvas-wrap::before {
+        top: 4px;
+        left: 4px;
+        border-width: 2px 0 0 2px;
+      }
+      .canvas-wrap::after {
+        bottom: 4px;
+        right: 4px;
+        border-width: 0 2px 2px 0;
+      }
+
+      /* ── POWER-UP BAR ── */
+      .powerup-bar {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        width: 100%;
+        max-width: 440px;
+        min-height: 32px;
+      }
+      .powerup-slot {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        font-size: clamp(5px, 1.8vw, 7px);
+        color: var(--text-dim);
+        opacity: 0;
+        transition:
+          opacity 0.3s,
+          border-color 0.3s;
+      }
+      .powerup-slot.active {
+        opacity: 1;
+      }
+      .powerup-slot.invincible {
+        color: var(--accent4);
+        border-color: var(--accent4);
+        background: rgba(210, 168, 255, 0.08);
+      }
+      .powerup-slot.double {
+        color: var(--yellow);
+        border-color: var(--yellow);
+        background: rgba(227, 179, 65, 0.08);
+      }
+      .powerup-slot.slow {
+        color: var(--accent2);
+        border-color: var(--accent2);
+        background: rgba(88, 166, 255, 0.08);
+      }
+      .powerup-timer {
+        width: 40px;
+        height: 4px;
+        background: var(--border);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .powerup-timer-fill {
+        height: 100%;
+        border-radius: 2px;
+        transition: width 0.1s linear;
+      }
+      .powerup-slot.invincible .powerup-timer-fill {
+        background: var(--accent4);
+      }
+      .powerup-slot.double .powerup-timer-fill {
+        background: var(--yellow);
+      }
+      .powerup-slot.slow .powerup-timer-fill {
+        background: var(--accent2);
+      }
+
+      /* ── CONTROLS ── */
+      .controls-area {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        max-width: 440px;
+        gap: 12px;
+      }
+
+      .dpad {
+        display: grid;
+        grid-template-areas: ". up ." "left . right" ". down .";
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .dpad-btn {
+        width: clamp(44px, 12vw, 58px);
+        height: clamp(44px, 12vw, 58px);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--dim);
+        font-size: clamp(14px, 5vw, 20px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        user-select: none;
+        position: relative;
+        transition:
+          background 0.08s,
+          color 0.08s,
+          border-color 0.08s,
+          transform 0.08s;
+      }
+      .dpad-btn::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 8px;
+        background: radial-gradient(
+          circle at center,
+          rgba(57, 211, 83, 0.15),
+          transparent 70%
+        );
+        opacity: 0;
+        transition: opacity 0.08s;
+      }
+      .dpad-btn:active,
+      .dpad-btn.pressed {
+        background: var(--surface2);
+        color: var(--accent);
+        border-color: rgba(57, 211, 83, 0.5);
+        transform: scale(0.94);
+      }
+      .dpad-btn:active::after,
+      .dpad-btn.pressed::after {
+        opacity: 1;
+      }
+      .dpad-btn.up {
+        grid-area: up;
+      }
+      .dpad-btn.left {
+        grid-area: left;
+      }
+      .dpad-btn.right {
+        grid-area: right;
+      }
+      .dpad-btn.down {
+        grid-area: down;
+      }
+
+      .right-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-end;
+        flex: 1;
+      }
+      .mode-btns {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .mode-btn {
+        font-family: var(--font);
+        font-size: clamp(4px, 1.5vw, 6px);
+        padding: 5px 7px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--text-dim);
+        cursor: pointer;
+        letter-spacing: 1px;
+        transition: all 0.12s;
+      }
+      .mode-btn:hover,
+      .mode-btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: rgba(57, 211, 83, 0.06);
+      }
+      .mode-btn.wall.active {
+        border-color: var(--accent3);
+        color: var(--accent3);
+        background: rgba(247, 129, 102, 0.06);
+      }
+      .mode-btn.portal.active {
+        border-color: var(--accent2);
+        color: var(--accent2);
+        background: rgba(88, 166, 255, 0.06);
+      }
+
+      .action-btns {
+        display: flex;
+        gap: 6px;
+      }
+      .icon-btn {
+        font-family: var(--font);
+        font-size: clamp(6px, 2vw, 8px);
+        padding: 6px 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        color: var(--text-dim);
+        cursor: pointer;
+        letter-spacing: 1px;
+        transition: all 0.12s;
+        white-space: nowrap;
+      }
+      .icon-btn:hover {
+        border-color: var(--dim);
+        color: var(--text);
+      }
+
+      /* ── OVERLAY ── */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(7, 9, 15, 0.92);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        z-index: 10;
+        backdrop-filter: blur(2px);
+      }
+      .overlay h2 {
+        font-size: clamp(10px, 4vw, 18px);
+        text-align: center;
+        line-height: 1.8;
+        color: var(--accent);
+        text-shadow: 0 0 20px var(--accent);
+      }
+      .overlay h2.red {
+        color: var(--accent3);
+        text-shadow: 0 0 20px var(--accent3);
+      }
+      .overlay-sub {
+        font-size: clamp(5px, 2vw, 8px);
+        color: var(--text-dim);
+        text-align: center;
+        line-height: 2.4;
+        max-width: 260px;
+      }
+      .overlay-score {
+        font-size: clamp(8px, 3vw, 12px);
+        color: var(--yellow);
+      }
+      .overlay-divider {
+        width: 80px;
+        height: 1px;
+        background: var(--border);
+      }
+      .play-btn {
+        font-family: var(--font);
+        font-size: clamp(7px, 2.8vw, 11px);
+        padding: 11px 22px;
+        background: transparent;
+        border: 2px solid var(--accent);
+        color: var(--accent);
+        cursor: pointer;
+        letter-spacing: 2px;
+        border-radius: 5px;
+        text-shadow: 0 0 8px var(--accent);
+        box-shadow:
+          0 0 16px rgba(57, 211, 83, 0.15),
+          inset 0 0 12px rgba(57, 211, 83, 0.04);
+        transition: all 0.12s;
+      }
+      .play-btn:hover,
+      .play-btn:active {
+        background: var(--accent);
+        color: #000;
+        box-shadow: 0 0 30px rgba(57, 211, 83, 0.5);
+      }
+
+      /* legend */
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        justify-content: center;
+        max-width: 260px;
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: clamp(4px, 1.8vw, 6px);
+        color: var(--text-dim);
+      }
+      .legend-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      /* notification toast */
+      #toast {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: clamp(5px, 2vw, 8px);
+        padding: 5px 12px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--text);
+        letter-spacing: 1px;
+        z-index: 20;
+        opacity: 0;
+        transition: opacity 0.25s;
+        white-space: nowrap;
+      }
+      #toast.show {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Header -->
+      <div class="header">
+        <div class="game-title">SNAKE EX</div>
+        <div class="mode-badge classic" id="modeBadge">CLASSIC</div>
+      </div>
+
+      <!-- Score -->
+      <div class="scorebar">
+        <div class="score-box">
+          <div class="score-label">SCORE</div>
+          <div class="score-val" id="score">0</div>
+        </div>
+        <div class="score-box">
+          <div class="score-label">BEST</div>
+          <div class="score-val green" id="best">0</div>
+        </div>
+        <div class="score-box">
+          <div class="score-label">LEVEL</div>
+          <div class="score-val blue" id="level">1</div>
+        </div>
+      </div>
+
+      <!-- Canvas -->
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="canvas"></canvas>
+        <div id="toast"></div>
+
+        <!-- Start -->
+        <div class="overlay" id="startScreen">
+          <h2>SNAKE EX</h2>
+          <div class="legend">
+            <div class="legend-item">
+              <div class="legend-dot" style="background: #39d353"></div>
+              普通食物 +10
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: #e3b341"></div>
+              金色 +30 雙倍分
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: #d2a8ff"></div>
+              紫色 無敵盾
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: #58a6ff"></div>
+              藍色 慢速劑
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: #f78166"></div>
+              紅色 縮短蛇身
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background: #444c56"></div>
+              障礙物
+            </div>
+          </div>
+          <div class="overlay-divider"></div>
+          <div class="overlay-sub">
+            方向鍵 / WASD / 滑動螢幕<br />切換模式後重新開始生效
+          </div>
+          <button class="play-btn" id="startBtn">▶ START</button>
+        </div>
+
+        <!-- Game Over -->
+        <div class="overlay" id="gameoverScreen" style="display: none">
+          <h2 class="red">GAME<br />OVER</h2>
+          <div class="overlay-score" id="finalScore"></div>
+          <button class="play-btn" id="restartBtn">↺ RETRY</button>
+        </div>
+
+        <!-- Pause -->
+        <div class="overlay" id="pauseScreen" style="display: none">
+          <h2>PAUSED</h2>
+          <button class="play-btn" id="resumeBtn">▶ RESUME</button>
+        </div>
+      </div>
+
+      <!-- Power-up bar -->
+      <div class="powerup-bar" id="powerupBar">
+        <div class="powerup-slot invincible" id="slotInvincible">
+          🛡 無敵
+          <div class="powerup-timer">
+            <div
+              class="powerup-timer-fill"
+              id="timerInvincible"
+              style="width: 100%"
+            ></div>
+          </div>
+        </div>
+        <div class="powerup-slot double" id="slotDouble">
+          ✕2 雙倍
+          <div class="powerup-timer">
+            <div
+              class="powerup-timer-fill"
+              id="timerDouble"
+              style="width: 100%"
+            ></div>
+          </div>
+        </div>
+        <div class="powerup-slot slow" id="slotSlow">
+          ❄ 慢速
+          <div class="powerup-timer">
+            <div
+              class="powerup-timer-fill"
+              id="timerSlow"
+              style="width: 100%"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="controls-area">
+        <div class="dpad">
+          <button class="dpad-btn up" data-dir="UP">▲</button>
+          <button class="dpad-btn left" data-dir="LEFT">◀</button>
+          <button class="dpad-btn right" data-dir="RIGHT">▶</button>
+          <button class="dpad-btn down" data-dir="DOWN">▼</button>
+        </div>
+        <div class="right-controls">
+          <div class="mode-btns">
+            <button class="mode-btn active" data-mode="classic">CLASSIC</button>
+            <button class="mode-btn wall" data-mode="wall">WALL</button>
+            <button class="mode-btn portal" data-mode="portal">PORTAL</button>
+          </div>
+          <div class="action-btns">
+            <button class="icon-btn" id="pauseBtn">⏸ PAUSE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // ══════════════════════════════════════════════
+      // CONFIG
+      // ══════════════════════════════════════════════
+      // 棋盤用「格子座標」運作：蛇、食物、障礙物都只記錄第幾欄、第幾列。
+      // 繪圖時再把格子座標乘上 CELL，轉成 canvas 上的實際像素位置。
+      const COLS = 20,
+        ROWS = 20;
+      const BASE_MS = 175;
+      let CELL = 16;
+
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+
+      function resize() {
+        // 讓棋盤永遠保持正方形，並依螢幕大小重新計算每一格的像素寬度。
+        const vw = Math.min(
+          window.innerWidth - 16,
+          window.innerHeight - 280,
+          440,
+        );
+        CELL = Math.floor(vw / COLS);
+        const sz = CELL * COLS;
+        canvas.width = canvas.height = sz;
+        const wrap = document.getElementById("canvasWrap");
+        wrap.style.width = wrap.style.height = sz + "px";
+        if (["playing", "paused"].includes(gameState)) draw();
+      }
+      window.addEventListener("resize", resize);
+
+      // ══════════════════════════════════════════════
+      // STATE
+      // ══════════════════════════════════════════════
+      // 這些變數組成遊戲狀態。每次 tick() 都會讀取狀態、更新狀態，再重畫畫面。
+      let snake, dir, nextDir, foods, obstacles;
+      let score,
+        best = +localStorage.getItem("snakeExBest") || 0,
+        level;
+      let gameState = "idle"; // idle|playing|paused|over
+      let loopTimer = null;
+      let gameMode = "classic"; // classic|wall|portal
+
+      // Active powerups: { type, endsAt, duration }
+      // endsAt 用時間戳記判斷效果是否到期，比每回合倒數更不容易受速度變化影響。
+      let powerups = {};
+
+      // Food config
+      // weight 是出現權重；數字越大越常出現。effect 會對應到 powerups 裡的 key。
+      const FOOD_TYPES = {
+        normal: {
+          color: "#39d353",
+          glow: "rgba(57,211,83,.5)",
+          pts: 10,
+          weight: 60,
+        },
+        golden: {
+          color: "#e3b341",
+          glow: "rgba(227,179,65,.5)",
+          pts: 30,
+          weight: 12,
+          effect: "double",
+          duration: 6000,
+        },
+        shield: {
+          color: "#d2a8ff",
+          glow: "rgba(210,168,255,.5)",
+          pts: 5,
+          weight: 10,
+          effect: "invincible",
+          duration: 5000,
+        },
+        slow: {
+          color: "#58a6ff",
+          glow: "rgba(88,166,255,.5)",
+          pts: 5,
+          weight: 10,
+          effect: "slow",
+          duration: 5000,
+        },
+        shrink: {
+          color: "#f78166",
+          glow: "rgba(247,129,102,.5)",
+          pts: 15,
+          weight: 8,
+        },
+      };
+
+      // ══════════════════════════════════════════════
+      // INIT
+      // ══════════════════════════════════════════════
+      function init() {
+        // 初始化蛇在棋盤中央，身體往左延伸，初始方向往右。
+        const mid = Math.floor(COLS / 2);
+        snake = [
+          { x: mid, y: mid },
+          { x: mid - 1, y: mid },
+          { x: mid - 2, y: mid },
+        ];
+        dir = nextDir = { x: 1, y: 0 };
+        score = 0;
+        level = 1;
+        foods = [];
+        obstacles = [];
+        powerups = {};
+        updatePowerupUI();
+
+        if (gameMode === "wall") spawnObstacles();
+        spawnFood();
+        spawnFood();
+        updateUI();
+      }
+
+      function spawnObstacles() {
+        obstacles = [];
+        const count = 6 + level * 2;
+        let tries = 0;
+        // 用 tries 設上限，避免棋盤快滿時 while 迴圈找不到空格而卡住。
+        while (obstacles.length < Math.min(count, 30) && tries < 500) {
+          tries++;
+          const ox = Math.floor(Math.random() * COLS);
+          const oy = Math.floor(Math.random() * ROWS);
+          if (isFree(ox, oy, true)) obstacles.push({ x: ox, y: oy });
+        }
+      }
+
+      function pickFoodType() {
+        // 加權抽籤：先算總權重，再用隨機數一路扣，扣到 0 以下的那個類型中獎。
+        const total = Object.values(FOOD_TYPES).reduce(
+          (s, f) => s + f.weight,
+          0,
+        );
+        let r = Math.random() * total;
+        for (const [key, cfg] of Object.entries(FOOD_TYPES)) {
+          r -= cfg.weight;
+          if (r <= 0) return key;
+        }
+        return "normal";
+      }
+
+      function spawnFood() {
+        let pos,
+          tries = 0;
+        do {
+          pos = {
+            x: Math.floor(Math.random() * COLS),
+            y: Math.floor(Math.random() * ROWS),
+          };
+          tries++;
+        } while (!isFree(pos.x, pos.y, false) && tries < 200);
+        foods.push({ ...pos, type: pickFoodType(), born: Date.now() });
+      }
+
+      function isFree(x, y, skipFoods) {
+        // 產生物件前先確認位置沒有被蛇、食物、障礙物佔用。
+        if (snake.some((s) => s.x === x && s.y === y)) return false;
+        if (!skipFoods && foods.some((f) => f.x === x && f.y === y))
+          return false;
+        if (obstacles.some((o) => o.x === x && o.y === y)) return false;
+        // keep 5x5 center free for spawn
+        const mid = Math.floor(COLS / 2);
+        if (Math.abs(x - mid) <= 2 && Math.abs(y - mid) <= 2) return false;
+        return true;
+      }
+
+      // ══════════════════════════════════════════════
+      // GAME LOOP
+      // ══════════════════════════════════════════════
+      function getSpeed() {
+        // 分數越高 level 越高，間隔越短；slow 道具則把間隔拉長，讓蛇變慢。
+        const base = Math.max(70, BASE_MS - (level - 1) * 15);
+        if (powerups.slow) return base * 1.7;
+        return base;
+      }
+
+      function scheduleLoop() {
+        // 這裡用 setTimeout 而不是固定 setInterval，方便每一回合依 level/道具重新計算速度。
+        clearTimeout(loopTimer);
+        loopTimer = setTimeout(tick, getSpeed());
+      }
+
+      function tick() {
+        if (gameState !== "playing") return;
+
+        // nextDir 由鍵盤/觸控先暫存，真正移動時才套用，避免同一幀內連續轉向造成誤判。
+        dir = { ...nextDir };
+        let hx = snake[0].x + dir.x;
+        let hy = snake[0].y + dir.y;
+
+        if (gameMode === "portal") {
+          // 傳送門模式：超出邊界時用取餘數包回另一側。
+          hx = (hx + COLS) % COLS;
+          hy = (hy + ROWS) % ROWS;
+        } else {
+          if (hx < 0 || hx >= COLS || hy < 0 || hy >= ROWS) return endGame();
+        }
+
+        // 撞到障礙物：有無敵就擋下，沒有就結束遊戲。
+        if (obstacles.some((o) => o.x === hx && o.y === hy)) {
+          if (powerups.invincible) {
+            showToast("🛡 無敵擋住！");
+          } else return endGame();
+        }
+
+        // 撞到自己的身體：同樣交給無敵道具決定是否免死。
+        if (snake.some((s) => s.x === hx && s.y === hy)) {
+          if (powerups.invincible) {
+            showToast("🛡 無敵擋住！");
+          } else return endGame();
+        }
+
+        snake.unshift({ x: hx, y: hy });
+
+        // 先把新頭塞到陣列最前面；如果沒有吃到食物，就 pop 掉尾巴，蛇長度維持不變。
+        const fi = foods.findIndex((f) => f.x === hx && f.y === hy);
+        if (fi !== -1) {
+          const food = foods.splice(fi, 1)[0];
+          eatFood(food);
+          spawnFood();
+          if (foods.length < 2) spawnFood();
+        } else {
+          snake.pop();
+        }
+
+        // 每回合檢查道具時間，到期就從 powerups 移除，UI 也會跟著消失。
+        const now = Date.now();
+        for (const type of Object.keys(powerups)) {
+          if (now >= powerups[type].endsAt) {
+            delete powerups[type];
+            showToast(
+              `${type === "invincible" ? "🛡 無敵" : type === "double" ? "✕2 雙倍" : "❄ 慢速"}結束`,
+            );
+          }
+        }
+        updatePowerupUI();
+
+        level = Math.floor(score / 80) + 1;
+        updateUI();
+        draw();
+        scheduleLoop();
+      }
+
+      function eatFood(food) {
+        const cfg = FOOD_TYPES[food.type];
+        let pts = cfg.pts * level;
+        if (powerups.double) pts *= 2;
+
+        if (food.type === "shrink") {
+          // 縮短蛇身：直接移除尾巴，但至少保留頭與一節身體。
+          for (let i = 0; i < 3 && snake.length > 2; i++) snake.pop();
+          showToast("🔴 蛇身縮短！");
+        } else {
+          score += pts;
+          if (score > best) {
+            best = score;
+            localStorage.setItem("snakeExBest", best);
+          }
+          showToast(`+${pts}`);
+        }
+
+        if (cfg.effect) {
+          // 同類道具再次吃到時，直接覆蓋 endsAt，等於重新計時。
+          const now = Date.now();
+          powerups[cfg.effect] = {
+            endsAt: now + cfg.duration,
+            duration: cfg.duration,
+          };
+          const labels = {
+            double: "✕2 雙倍分數！",
+            invincible: "🛡 無敵盾啟動！",
+            slow: "❄ 慢速劑啟動！",
+          };
+          showToast(labels[cfg.effect]);
+        }
+      }
+
+      function endGame() {
+        gameState = "over";
+        clearTimeout(loopTimer);
+        document.getElementById("finalScore").textContent =
+          `SCORE: ${score}  LV.${level}`;
+        document.getElementById("gameoverScreen").style.display = "flex";
+      }
+
+      // ══════════════════════════════════════════════
+      // DRAW
+      // ══════════════════════════════════════════════
+      const C = {
+        bg: "#07090f",
+        grid: "rgba(255,255,255,.025)",
+        wall: "#444c56",
+        wallGlow: "rgba(100,100,120,.3)",
+        portal1: "#58a6ff",
+        portal2: "#a5d6ff",
+      };
+
+      // Pixel canvas (offscreen) for grid dots
+      // 背景格點不會每幀改變，所以先畫到離螢幕 canvas，再用 drawImage 貼上，可減少重複繪製成本。
+      let gridCanvas = null;
+      function buildGrid() {
+        gridCanvas = document.createElement("canvas");
+        gridCanvas.width = canvas.width;
+        gridCanvas.height = canvas.height;
+        const gc = gridCanvas.getContext("2d");
+        gc.fillStyle = C.bg;
+        gc.fillRect(0, 0, canvas.width, canvas.height);
+        gc.fillStyle = "rgba(255,255,255,.04)";
+        for (let x = 1; x < COLS; x++)
+          for (let y = 1; y < ROWS; y++) {
+            gc.fillRect(x * CELL - 0.5, y * CELL - 0.5, 1, 1);
+          }
+      }
+
+      function draw() {
+        // Canvas 是立即模式繪圖：每一幀都要從背景開始，把所有物件重新畫一次。
+        if (!gridCanvas || gridCanvas.width !== canvas.width) buildGrid();
+        ctx.drawImage(gridCanvas, 0, 0);
+
+        const now = Date.now();
+
+        // Portal mode border glow
+        if (gameMode === "portal") {
+          ctx.save();
+          ctx.strokeStyle = C.portal1;
+          ctx.lineWidth = 2;
+          ctx.shadowColor = C.portal1;
+          ctx.shadowBlur = 10;
+          ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
+          ctx.restore();
+        }
+
+        // Obstacles
+        obstacles.forEach((o) => {
+          ctx.save();
+          ctx.fillStyle = C.wall;
+          ctx.shadowColor = C.wallGlow;
+          ctx.shadowBlur = 6;
+          const p = 1;
+          ctx.fillRect(
+            o.x * CELL + p,
+            o.y * CELL + p,
+            CELL - p * 2,
+            CELL - p * 2,
+          );
+          // inner cross pattern
+          ctx.fillStyle = "rgba(0,0,0,.3)";
+          ctx.fillRect(
+            o.x * CELL + p,
+            o.y * CELL + CELL / 2 - 0.5,
+            CELL - p * 2,
+            1,
+          );
+          ctx.fillRect(
+            o.x * CELL + CELL / 2 - 0.5,
+            o.y * CELL + p,
+            1,
+            CELL - p * 2,
+          );
+          ctx.restore();
+        });
+
+        // Foods
+        foods.forEach((food) => {
+          const cfg = FOOD_TYPES[food.type];
+          const age = (now - food.born) / 1000;
+          // 用 sin 做 0.8 到 1.0 之間的呼吸動畫，讓食物看起來會發光脈動。
+          const pulse = 0.8 + 0.2 * Math.sin(age * 3.5);
+
+          ctx.save();
+          ctx.shadowColor = cfg.glow;
+          ctx.shadowBlur = 10 * pulse;
+          ctx.fillStyle = cfg.color;
+          const p = 3;
+          const s = (CELL - p * 2) * pulse * 0.92;
+          const off = (CELL - s) / 2;
+          ctx.fillRect(food.x * CELL + off, food.y * CELL + off, s, s);
+          ctx.restore();
+        });
+
+        // Snake
+        const invincFlash =
+          powerups.invincible && Math.floor(now / 120) % 2 === 0;
+
+        snake.forEach((seg, i) => {
+          const isHead = i === 0;
+          const t = 1 - i / snake.length;
+
+          ctx.save();
+
+          if (isHead) {
+            ctx.shadowColor = invincFlash ? "#d2a8ff" : "#39d353";
+            ctx.shadowBlur = invincFlash ? 16 : 10;
+            ctx.fillStyle = invincFlash ? "#d2a8ff" : "#39d353";
+            ctx.fillRect(
+              seg.x * CELL + 1,
+              seg.y * CELL + 1,
+              CELL - 2,
+              CELL - 2,
+            );
+          } else {
+            // Gradient body: bright green -> dark green
+            // i 越接近尾巴，t 越小，顏色就越暗，形成身體層次。
+            const g = Math.round(lerp(0x30, 0x9d, t));
+            const b = Math.round(lerp(0x10, 0x53, t));
+            ctx.fillStyle = `rgb(0,${g},${b})`;
+            ctx.fillRect(
+              seg.x * CELL + 2,
+              seg.y * CELL + 2,
+              CELL - 4,
+              CELL - 4,
+            );
+          }
+          ctx.restore();
+        });
+
+        // Eyes on head
+        if (snake.length > 0) drawEyes(snake[0], invincFlash);
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function drawEyes(h, flash) {
+        // 依目前移動方向決定眼睛位置，讓蛇頭有朝向感。
+        const cx = h.x * CELL + CELL / 2,
+          cy = h.y * CELL + CELL / 2;
+        const er = Math.max(1.5, CELL * 0.1),
+          eo = CELL * 0.22;
+        let e1, e2;
+        if (dir.x === 1) {
+          e1 = { x: cx + eo, y: cy - eo };
+          e2 = { x: cx + eo, y: cy + eo };
+        } else if (dir.x === -1) {
+          e1 = { x: cx - eo, y: cy - eo };
+          e2 = { x: cx - eo, y: cy + eo };
+        } else if (dir.y === -1) {
+          e1 = { x: cx - eo, y: cy - eo };
+          e2 = { x: cx + eo, y: cy - eo };
+        } else {
+          e1 = { x: cx - eo, y: cy + eo };
+          e2 = { x: cx + eo, y: cy + eo };
+        }
+
+        ctx.fillStyle = flash ? "#fff" : "#000";
+        ctx.beginPath();
+        ctx.arc(e1.x, e1.y, er, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(e2.x, e2.y, er, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // ══════════════════════════════════════════════
+      // UI
+      // ══════════════════════════════════════════════
+      function updateUI() {
+        document.getElementById("score").textContent = score;
+        document.getElementById("best").textContent = best;
+        document.getElementById("level").textContent = level;
+      }
+
+      function updatePowerupUI() {
+        // 道具 UI 的進度條用「剩餘時間 / 總時間」換算成百分比寬度。
+        const now = Date.now();
+        const slots = {
+          invincible: { slot: "slotInvincible", timer: "timerInvincible" },
+          double: { slot: "slotDouble", timer: "timerDouble" },
+          slow: { slot: "slotSlow", timer: "timerSlow" },
+        };
+        for (const [type, els] of Object.entries(slots)) {
+          const el = document.getElementById(els.slot);
+          const tf = document.getElementById(els.timer);
+          if (powerups[type]) {
+            el.classList.add("active");
+            const pct = Math.max(
+              0,
+              ((powerups[type].endsAt - now) / powerups[type].duration) * 100,
+            );
+            tf.style.width = pct + "%";
+          } else {
+            el.classList.remove("active");
+          }
+        }
+      }
+
+      // toast
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove("show"), 1200);
+      }
+
+      // ══════════════════════════════════════════════
+      // INPUT
+      // ══════════════════════════════════════════════
+      const DIRS = {
+        UP: { x: 0, y: -1 },
+        DOWN: { x: 0, y: 1 },
+        LEFT: { x: -1, y: 0 },
+        RIGHT: { x: 1, y: 0 },
+        ArrowUp: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 },
+        w: { x: 0, y: -1 },
+        s: { x: 0, y: 1 },
+        a: { x: -1, y: 0 },
+        d: { x: 1, y: 0 },
+      };
+
+      function setDir(d) {
+        if (gameState !== "playing") return;
+        // 禁止 180 度直接反轉，否則蛇會立刻撞到自己的第二節身體。
+        if (d.x !== 0 && d.x === -dir.x) return;
+        if (d.y !== 0 && d.y === -dir.y) return;
+        nextDir = d;
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === " " || e.key === "Escape") {
+          togglePause();
+          return;
+        }
+        const d = DIRS[e.key];
+        if (d) {
+          e.preventDefault();
+          setDir(d);
+        }
+      });
+
+      // D-pad
+      document.querySelectorAll(".dpad-btn").forEach((btn) => {
+        ["touchstart", "mousedown"].forEach((ev) => {
+          btn.addEventListener(
+            ev,
+            (e) => {
+              e.preventDefault();
+              setDir(DIRS[btn.dataset.dir]);
+              btn.classList.add("pressed");
+              setTimeout(() => btn.classList.remove("pressed"), 120);
+            },
+            { passive: false },
+          );
+        });
+      });
+
+      // Swipe
+      let swipeStart = null;
+      canvas.addEventListener(
+        "touchstart",
+        (e) => {
+          swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        },
+        { passive: true },
+      );
+      canvas.addEventListener(
+        "touchend",
+        (e) => {
+          if (!swipeStart) return;
+          const dx = e.changedTouches[0].clientX - swipeStart.x;
+          const dy = e.changedTouches[0].clientY - swipeStart.y;
+          const thresh = 18;
+          if (Math.abs(dx) < thresh && Math.abs(dy) < thresh) return;
+          if (Math.abs(dx) > Math.abs(dy))
+            setDir(dx > 0 ? DIRS.RIGHT : DIRS.LEFT);
+          else setDir(dy > 0 ? DIRS.DOWN : DIRS.UP);
+          swipeStart = null;
+        },
+        { passive: true },
+      );
+
+      // ══════════════════════════════════════════════
+      // GAME CONTROL
+      // ══════════════════════════════════════════════
+      function startGame() {
+        ["startScreen", "gameoverScreen"].forEach(
+          (id) => (document.getElementById(id).style.display = "none"),
+        );
+        init();
+        buildGrid();
+        gameState = "playing";
+        draw();
+        scheduleLoop();
+      }
+
+      function togglePause() {
+        if (gameState === "playing") {
+          gameState = "paused";
+          clearTimeout(loopTimer);
+          document.getElementById("pauseScreen").style.display = "flex";
+        } else if (gameState === "paused") {
+          gameState = "playing";
+          document.getElementById("pauseScreen").style.display = "none";
+          scheduleLoop();
+        }
+      }
+
+      document.getElementById("startBtn").addEventListener("click", startGame);
+      document
+        .getElementById("restartBtn")
+        .addEventListener("click", startGame);
+      document
+        .getElementById("pauseBtn")
+        .addEventListener("click", togglePause);
+      document
+        .getElementById("resumeBtn")
+        .addEventListener("click", togglePause);
+
+      // Mode buttons
+      document.querySelectorAll(".mode-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document
+            .querySelectorAll(".mode-btn")
+            .forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          gameMode = btn.dataset.mode;
+          const badge = document.getElementById("modeBadge");
+          badge.textContent = gameMode.toUpperCase();
+          badge.className = `mode-badge ${gameMode}`;
+          showToast(`模式切換：${gameMode.toUpperCase()} — 重新開始生效`);
+        });
+      });
+
+      // ══════════════════════════════════════════════
+      // BOOT
+      // ══════════════════════════════════════════════
+      resize();
+      updateUI();
+    </script>
+  </body>
+</html>
